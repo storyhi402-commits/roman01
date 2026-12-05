@@ -1,0 +1,43 @@
+name: render-block
+run-name: render ${{ inputs.job_id }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      job_id:       { description: "Job id", required: true }
+      topic_title:  { description: "Topic", required: false }
+      files_json:   { description: "JSON [{name,url}]", required: true }
+      script_b64:   { description: "block_N.sh in base64", required: true }
+      out:          { description: "Output mp4 name", required: true, default: "final.mp4" }
+      drive_folder: { description: "Drive folder id for the result", required: true }
+
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - name: Install tools
+        run: |
+          sudo apt-get update && sudo apt-get install -y ffmpeg jq rclone
+          pip install gdown
+      - name: Download inputs
+        run: |
+          mkdir work && cd work
+          echo '${{ inputs.files_json }}' | jq -c '.[]' | while read -r f; do
+            name=$(echo "$f" | jq -r .name); url=$(echo "$f" | jq -r .url)
+            gdown --fuzzy "$url" -O "$name"
+          done
+          echo '${{ inputs.script_b64 }}' | base64 -d > run.sh
+      - name: Render
+        working-directory: work
+        run: bash run.sh
+      - name: Check output
+        run: test -s "work/${{ inputs.out }}"
+      - name: Upload to Drive
+        env:
+          SA_JSON: ${{ secrets.GDRIVE_SA_JSON }}
+        run: |
+          echo "$SA_JSON" > sa.json
+          rclone copy "work/${{ inputs.out }}" :drive: \
+            --drive-service-account-file sa.json \
+            --drive-root-folder-id "${{ inputs.drive_folder }}"
