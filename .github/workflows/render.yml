@@ -4,12 +4,12 @@ run-name: render ${{ inputs.job_id }}
 on:
   workflow_dispatch:
     inputs:
-      job_id:       { description: "Job id", required: true }
-      topic_title:  { description: "Topic", required: false }
-      files_json:   { description: "JSON [{name,url}]", required: true }
-      script_b64:   { description: "block_N.sh in base64", required: true }
-      out:          { description: "Output mp4 name", required: true, default: "final.mp4" }
-      drive_folder: { description: "Drive folder id for the result", required: true }
+      job_id: { description: "Job id", required: true }
+      topic_title: { description: "Topic", required: false }
+      files_json: { description: "JSON [{name,url}]", required: true }
+      script_b64: { description: "block_N.sh in base64", required: true }
+      out: { description: "Output mp4 name", required: true, default: "final.mp4" }
+      drive_folder: { description: "Drive folder id (unused, n8n uploads)", required: false }
 
 jobs:
   render:
@@ -19,7 +19,8 @@ jobs:
       - name: Install tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y ffmpeg jq rclone
+          sudo apt-get install -y ffmpeg jq
+
       - name: Download inputs
         env:
           FILES_JSON: ${{ inputs.files_json }}
@@ -32,20 +33,20 @@ jobs:
             curl -fL --retry 3 "$url" -o "$name"
           done
           echo "$SCRIPT_B64" | base64 -d > run.sh
+
       - name: Render
         working-directory: work
         run: bash run.sh
+
       - name: Check output
         env:
           OUT: ${{ inputs.out }}
         run: test -s "work/$OUT"
-      - name: Upload to Drive
-        env:
-          SA_JSON: ${{ secrets.GDRIVE_SA_JSON }}
-          OUT: ${{ inputs.out }}
-          FOLDER: ${{ inputs.drive_folder }}
-        run: |
-          echo "$SA_JSON" > sa.json
-          rclone copy "work/$OUT" :drive: \
-            --drive-service-account-file sa.json \
-            --drive-root-folder-id "$FOLDER"
+
+      - name: Upload video artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ inputs.job_id }}
+          path: work/${{ inputs.out }}
+          retention-days: 1
+          compression-level: 0
