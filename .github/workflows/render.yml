@@ -18,26 +18,34 @@ jobs:
     steps:
       - name: Install tools
         run: |
-          sudo apt-get update && sudo apt-get install -y ffmpeg jq rclone
-          pip install gdown
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg jq rclone
       - name: Download inputs
+        env:
+          FILES_JSON: ${{ inputs.files_json }}
+          SCRIPT_B64: ${{ inputs.script_b64 }}
         run: |
           mkdir work && cd work
-          echo '${{ inputs.files_json }}' | jq -c '.[]' | while read -r f; do
-            name=$(echo "$f" | jq -r .name); url=$(echo "$f" | jq -r .url)
-            gdown --fuzzy "$url" -O "$name"
+          echo "$FILES_JSON" | jq -c '.[]' | while read -r f; do
+            name=$(echo "$f" | jq -r .name)
+            url=$(echo "$f" | jq -r .url)
+            curl -fL --retry 3 "$url" -o "$name"
           done
-          echo '${{ inputs.script_b64 }}' | base64 -d > run.sh
+          echo "$SCRIPT_B64" | base64 -d > run.sh
       - name: Render
         working-directory: work
         run: bash run.sh
       - name: Check output
-        run: test -s "work/${{ inputs.out }}"
+        env:
+          OUT: ${{ inputs.out }}
+        run: test -s "work/$OUT"
       - name: Upload to Drive
         env:
           SA_JSON: ${{ secrets.GDRIVE_SA_JSON }}
+          OUT: ${{ inputs.out }}
+          FOLDER: ${{ inputs.drive_folder }}
         run: |
           echo "$SA_JSON" > sa.json
-          rclone copy "work/${{ inputs.out }}" :drive: \
+          rclone copy "work/$OUT" :drive: \
             --drive-service-account-file sa.json \
-            --drive-root-folder-id "${{ inputs.drive_folder }}"
+            --drive-root-folder-id "$FOLDER"
