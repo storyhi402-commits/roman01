@@ -10,6 +10,7 @@ on:
       script_b64: { description: "block_N.sh in base64", required: true }
       out: { description: "Output mp4 name", required: true, default: "final.mp4" }
       drive_folder: { description: "Drive folder id (unused, n8n uploads)", required: false }
+      upload_url: { description: "Google Drive resumable session URL. If set, the video is uploaded to Drive instead of an artifact", required: false, default: "" }
 
 jobs:
   render:
@@ -43,7 +44,20 @@ jobs:
           OUT: ${{ inputs.out }}
         run: test -s "work/$OUT"
 
+      - name: Upload video to Google Drive
+        if: ${{ inputs.upload_url != '' }}
+        env:
+          OUT: ${{ inputs.out }}
+          UPLOAD_URL: ${{ inputs.upload_url }}
+        run: |
+          ls -l "work/$OUT"
+          code=$(curl -sS -o drive.json -w '%{http_code}' -X PUT -H 'Content-Type: video/mp4' --upload-file "work/$OUT" "$UPLOAD_URL")
+          echo "HTTP $code"
+          cat drive.json
+          if [ "$code" != "200" ] && [ "$code" != "201" ]; then exit 1; fi
+
       - name: Upload video artifact (no zip)
+        if: ${{ inputs.upload_url == '' }}
         uses: actions/upload-artifact@v7
         with:
           path: work/${{ inputs.out }}
