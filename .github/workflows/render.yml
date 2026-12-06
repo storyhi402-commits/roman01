@@ -43,10 +43,9 @@ jobs:
           OUT: ${{ inputs.out }}
         run: test -s "work/$OUT"
 
-      - name: Upload video artifact
-        uses: actions/upload-artifact@v4
+      - name: Upload video artifact (no zip)
+        uses: actions/upload-artifact@v7
         with:
-          name: ${{ inputs.job_id }}
           path: work/${{ inputs.out }}
+          archive: false
           retention-days: 1
-          compression-level: 0
